@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keypoint Tracking</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #000000;
+            color: #FFFFFF;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .canvas-container {
+            border: 2px solid #FFFFFF;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background-color: #FFFFFF;
+            color: #000000;
+            border: none;
+            padding: 10px 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background-color: #CCCCCC;
+        }
+
+        button:disabled {
+            background-color: #666666;
+            color: #AAAAAA;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="title">KEYPOINT TRACKING</div>
+    <div class="canvas-container">
+        <canvas id="keypointCanvas" width="600" height="600"></canvas>
+    </div>
+    <div class="controls">
+        <button id="playBtn">PLAY</button>
+        <button id="pauseBtn" disabled>PAUSE</button>
+    </div>
+
+    <script>
+        class KeypointTracker {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.gridSize = 30;
+                this.pixelSize = 20;
+                this.isPlaying = false;
+                this.animationId = null;
+                this.frameCount = 0;
+
+                // Define 3 keypoint clusters
+                this.clusters = [
+                    {
+                        pixels: [
+                            { x: 8, y: 8 }, { x: 9, y: 8 }, { x: 10, y: 8 },
+                            { x: 8, y: 9 }, { x: 9, y: 9 }, { x: 10, y: 9 },
+                            { x: 8, y: 10 }, { x: 9, y: 10 }
+                        ],
+                        baseX: 8, baseY: 8,
+                        offsetX: 0, offsetY: 0
+                    },
+                    {
+                        pixels: [
+                            { x: 18, y: 12 }, { x: 19, y: 12 }, { x: 20, y: 12 }, { x: 21, y: 12 },
+                            { x: 18, y: 13 }, { x: 19, y: 13 }, { x: 20, y: 13 },
+                            { x: 19, y: 14 }, { x: 20, y: 14 }
+                        ],
+                        baseX: 18, baseY: 12,
+                        offsetX: 0, offsetY: 0
+                    },
+                    {
+                        pixels: [
+                            { x: 12, y: 20 }, { x: 13, y: 20 }, { x: 14, y: 20 },
+                            { x: 11, y: 21 }, { x: 12, y: 21 }, { x: 13, y: 21 }, { x: 14, y: 21 },
+                            { x: 12, y: 22 }, { x: 13, y: 22 }
+                        ],
+                        baseX: 12, baseY: 20,
+                        offsetX: 0, offsetY: 0
+                    }
+                ];
+
+                this.init();
+            }
+
+            init() {
+                this.drawGrid();
+                this.drawClusters();
+            }
+
+            drawGrid() {
+                this.ctx.fillStyle = '#000000';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Draw grid lines
+                this.ctx.strokeStyle = '#333333';
+                this.ctx.lineWidth = 1;
+
+                for (let i = 0; i <= this.gridSize; i++) {
+                    // Vertical lines
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(i * this.pixelSize, 0);
+                    this.ctx.lineTo(i * this.pixelSize, this.canvas.height);
+                    this.ctx.stroke();
+
+                    // Horizontal lines
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, i * this.pixelSize);
+                    this.ctx.lineTo(this.canvas.width, i * this.pixelSize);
+                    this.ctx.stroke();
+                }
+            }
+
+            drawClusters() {
+                this.clusters.forEach((cluster, clusterIndex) => {
+                    // Calculate more dynamic movement with multiple motion components
+                    const time = this.frameCount * 0.08;
+                    const phaseOffset = clusterIndex * Math.PI * 0.7; // Sequential movement
+
+                    // Combine multiple movement patterns for more interesting motion
+                    const circularX = Math.sin(time + phaseOffset) * 3;
+                    const circularY = Math.cos(time + phaseOffset) * 2.5;
+                    const figureEightX = Math.sin(time * 1.3 + phaseOffset) * 1.5;
+                    const figureEightY = Math.sin(time * 2.6 + phaseOffset) * 1.2;
+                    const driftX = Math.sin(time * 0.3 + phaseOffset) * 2;
+                    const driftY = Math.cos(time * 0.4 + phaseOffset) * 1.8;
+
+                    cluster.offsetX = circularX + figureEightX + driftX;
+                    cluster.offsetY = circularY + figureEightY + driftY;
+
+                    cluster.pixels.forEach(pixel => {
+                        const x = pixel.x + cluster.offsetX;
+                        const y = pixel.y + cluster.offsetY;
+
+                        // Only draw if within bounds
+                        if (x >= 0 && x < this.gridSize && y >= 0 && y < this.gridSize) {
+                            this.ctx.fillStyle = '#FFFFFF';
+                            this.ctx.fillRect(
+                                Math.floor(x) * this.pixelSize + 1,
+                                Math.floor(y) * this.pixelSize + 1,
+                                this.pixelSize - 2,
+                                this.pixelSize - 2
+                            );
+                        }
+                    });
+                });
+            }
+
+            animate() {
+                if (!this.isPlaying) return;
+
+                this.drawGrid();
+                this.drawClusters();
+                this.frameCount++;
+
+                this.animationId = requestAnimationFrame(() => this.animate());
+            }
+
+            play() {
+                if (this.isPlaying) return;
+                this.isPlaying = true;
+                this.animate();
+            }
+
+            pause() {
+                this.isPlaying = false;
+                if (this.animationId) {
+                    cancelAnimationFrame(this.animationId);
+                    this.animationId = null;
+                }
+            }
+        }
+
+        // Initialize the animation
+        const canvas = document.getElementById('keypointCanvas');
+        const tracker = new KeypointTracker(canvas);
+
+        // Control buttons
+        const playBtn = document.getElementById('playBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+
+        playBtn.addEventListener('click', () => {
+            tracker.play();
+            playBtn.disabled = true;
+            pauseBtn.disabled = false;
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            tracker.pause();
+            playBtn.disabled = false;
+            pauseBtn.disabled = true;
+        });
+    </script>
+</body>
+
+</html>
